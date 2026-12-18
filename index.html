@@ -1,1 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KADAM DIGITAL | Shop Management</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
 
+<section id="loginScreen" class="login-screen">
+    <div class="login-left">
+        <div class="brand-logo">KD</div>
+        <p class="tagline">SHOP MANAGEMENT SYSTEM</p>
+        <h1>Manage Your Business.<br><span>Smarter Every Day.</span></h1>
+        <p class="description">Orders, payments, customers and reports — all in one place.</p>
+    </div>
+    <div class="login-right">
+        <div class="login-box">
+            <h2>KADAM DIGITAL</h2>
+            <p class="welcome">WELCOME BACK</p>
+            <h1>Admin Login</h1>
+            <p class="subtext">Sign in to manage your shop</p>
+            <form id="loginForm">
+                <label>Username / Email</label>
+                <div class="input-box">
+                    <input type="text" id="username" placeholder="Enter email" required>
+                    <button type="button" class="eye" onclick="toggleVisibility('username')">◉</button>
+                </div>
+                <label>Password</label>
+                <div class="input-box">
+                    <input type="password" id="password" placeholder="Enter password" required>
+                    <button type="button" class="eye" onclick="toggleVisibility('password')">◉</button>
+                </div>
+                <p id="loginError"></p>
+                <button type="submit" class="login-btn">LOGIN →</button>
+            </form>
+            <p class="footer-text">Secure Administrator Access</p>
+        </div>
+    </div>
+</section>
+
+<div id="app" class="app hidden">
+    <aside class="sidebar">
+        <div class="sidebar-logo">
+            <div class="logo-small">KD</div>
+            <div><strong>KADAM DIGITAL</strong><small>SHOP MANAGEMENT</small></div>
+        </div>
+        <p class="menu-title">MAIN MENU</p>
+        <button class="menu active" onclick="showPage('dashboard')">▦ Dashboard</button>
+        <button class="menu" onclick="showPage('banner')">▣ New Banner Order</button>
+        <button class="menu" onclick="showPage('jobwork')">▤ New Job Work</button>
+        <button class="menu" onclick="showPage('payments')">₹ Received Payment</button>
+        <button class="menu" onclick="showPage('customers')">♙ Customers</button>
+        <button class="menu" onclick="showPage('orders')">▧ All Orders</button>
+        <button class="menu" onclick="showPage('expenses')">↗ Expenses</button>
+        <button class="menu" onclick="showPage('reports')">▥ View Reports</button>
+        <div class="sidebar-bottom">
+            <button class="menu" onclick="showPage('settings')">⚙ Account Settings</button>
+            <button class="menu logout" onclick="logout()">↪ Logout</button>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <strong>KADAM DIGITAL | Shop Management</strong>
+            <span>● Admin</span>
+        </header>
+
+        <section id="dashboard" class="page">
+            <div class="heading">
+                <div>
+                    <p class="blue-text">OVERVIEW</p>
+                    <h1>Welcome to KADAM DIGITAL</h1>
+                    <p>Manage your shop activities from one place.</p>
+                </div>
+                <div>
+                    <label>Select Month</label>
+                    <input type="month" id="monthFilter">
+                </div>
+            </div>
+            <div class="stats">
+                <div class="stat-card"><span>Total Sales</span><h2 id="sales">₹0.00</h2></div>
+                <div class="stat-card"><span>Amount Received</span><h2 id="received">₹0.00</h2></div>
+                <div class="stat-card"><span>Pending Amount</span><h2 id="pending">₹0.00</h2></div>
+                <div class="stat-card"><span>Total Expenses</span><h2 id="expenses">₹0.00</h2></div>
+                <div class="stat-card"><span>Discount</span><h2 id="discount">₹0.00</h2></div>
+            </div>
+            <div class="panel">
+                <h3>Sales Overview</h3>
+                <p>Daily sales performance for selected month</p>
+                <div id="salesChart" class="chart-empty">Loading sales data...</div>
+            </div>
+            <h3 class="quick-title">Quick Actions</h3>
+            <div class="quick-actions">
+                <button onclick="showPage('banner')"><b>▣</b><strong>New Banner Order</strong><small>Create a new banner printing order</small></button>
+                <button onclick="showPage('jobwork')"><b>▤</b><strong>New Job Work</strong><small>Create outside printing job work</small></button>
+                <button onclick="showPage('payments')"><b>₹</b><strong>Received Payment</strong><small>Record customer payment</small></button>
+                <button onclick="showPage('reports')"><b>▥</b><strong>View Report</strong><small>View monthly reports</small></button>
+            </div>
+        </section>
+
+        <section id="banner" class="page hidden">
+            <div class="heading">
+                <div><p class="blue-text">ORDER MANAGEMENT</p><h1>New Banner Order</h1><p>Create a new customer banner printing order.</p></div>
+            </div>
+            <form id="bannerOrderForm">
+                <div class="form-panel">
+                    <div class="form-heading"><h2>Customer Details</h2><p>Enter customer and order information.</p></div>
+                    <div class="form-grid">
+                        <div class="form-group"><label>Customer Name *</label><input type="text" id="customerName" required placeholder="Enter customer name"></div>
+                        <div class="form-group"><label>Mobile Number *</label><input type="tel" id="customerMobile" required placeholder="Enter mobile number"></div>
+                        <div class="form-group"><label>Order Date *</label><input type="date" id="orderDate" required></div>
+                        <div class="form-group"><label>File Name</label><input type="text" id="fileName" placeholder="Enter file name"></div>
+                        <div class="form-group"><label>Received Amount (₹)</label><input type="number" id="initialReceived" min="0" step="0.01" value="0"></div>
+                        <div class="form-group"><label>Payment Mode</label><select id="initialPaymentMode"><option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>Card</option><option>Other</option></select></div>
+                    </div>
+                </div>
+
+                <div class="form-panel">
+                    <div class="form-heading"><h2>Banner Details</h2><p>Add one or multiple banners in this order.</p></div>
+                    <div id="bannerContainer">
+                        <div class="banner-card" data-banner>
+                            <div class="banner-card-header"><h3>Banner <span class="banner-number">01</span></h3></div>
+                            <div class="form-grid">
+                                <div class="form-group"><label>Media Type *</label><select class="mediaType" required><option value="">Select Media</option><option>China</option><option>Star</option><option>Backlight</option><option>Black Back</option><option>One Way</option><option>Vinyl</option></select></div>
+                                <div class="form-group"><label>Width (Feet) *</label><input type="number" class="bannerWidth" min="0.01" step="0.01" required></div>
+                                <div class="form-group"><label>Height (Feet) *</label><input type="number" class="bannerHeight" min="0.01" step="0.01" required></div>
+                                <div class="form-group"><label>Quantity *</label><input type="number" class="bannerQty" min="1" step="1" value="1" required></div>
+                                <div class="form-group"><label>Printing Rate (₹ / Sq.Ft) *</label><input type="number" class="printingRate" min="0" step="0.01" required></div>
+                                <div class="form-group"><label>Pasting Required?</label><div class="pasting-options"><label><input type="radio" class="pastingYes" value="yes"> Yes</label><label><input type="radio" class="pastingNo" value="no" checked> No</label></div></div>
+                                <div class="form-group pasting-rate-group hidden"><label>Pasting Rate (₹ / Sq.Ft)</label><input type="number" class="pastingRate" min="0" step="0.01" value="0"></div>
+                            </div>
+                            <div class="banner-calculation">
+                                <div class="calculation-box"><span>Total Area</span><strong class="areaResult">0 Sq.Ft</strong></div>
+                                <div class="calculation-box"><span>Printing Amount</span><strong class="printingResult">₹0.00</strong></div>
+                                <div class="calculation-box"><span>Pasting Amount</span><strong class="pastingResult">₹0.00</strong></div>
+                            </div>
+                            <div class="summary-row total"><span>Banner Total</span><strong class="bannerTotal">₹0.00</strong></div>
+                        </div>
+                    </div>
+                    <button type="button" class="add-banner-btn" id="addBannerBtn">+ Add Another Banner</button>
+                </div>
+
+                <div class="form-panel">
+                    <div class="form-heading"><h2>Order Summary</h2><p>Automatically calculated order amount.</p></div>
+                    <div class="order-summary">
+                        <div class="summary-row"><span>Total Banners</span><strong id="totalBanners">1</strong></div>
+                        <div class="summary-row"><span>Total Area</span><strong id="totalArea">0 Sq.Ft</strong></div>
+                        <div class="summary-row"><span>Total Printing Amount</span><strong id="totalPrinting">₹0.00</strong></div>
+                        <div class="summary-row"><span>Total Pasting Amount</span><strong id="totalPasting">₹0.00</strong></div>
+                        <div class="summary-row total"><span>Grand Total</span><strong id="grandTotal">₹0.00</strong></div>
+                        <div class="summary-row"><span>Pending After Received</span><strong id="initialPending">₹0.00</strong></div>
+                    </div>
+                    <div class="form-actions">
+                        <button type="reset" class="secondary-btn">Reset Form</button>
+                        <button type="submit" class="primary-btn">Save Order</button>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <section id="otherPage" class="page hidden">
+            <p class="blue-text">KADAM DIGITAL</p>
+            <h1 id="pageTitle">Module</h1>
+            <div class="panel"><h3 id="pageDescription">Module</h3></div>
+        </section>
+    </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="script.js"></script>
+</body>
+</html>
