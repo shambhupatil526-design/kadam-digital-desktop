@@ -1,0 +1,37 @@
+{
+  "name": "kadam-digital-shop-management",
+  "version": "1.0.0",
+  "description": "KADAM DIGITAL Shop Management",
+  "main": "main.js",
+  "author": "KADAM DIGITAL",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "in.kadamdigital.shopmanagement",
+    "productName": "KADAM DIGITAL Shop Management",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "index.html",
+      "script.js",
+      "style.css",
+      "main.js",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}
