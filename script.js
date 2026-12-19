@@ -247,6 +247,8 @@ if(currentPage===page)showError(error);
 
 const bannerContainer=$("bannerContainer");
 const bannerOrderForm=$("bannerOrderForm");
+const initialBannerTemplate=bannerContainer.querySelector("[data-banner]").cloneNode(true);
+$("orderDate").value=getTodayDate();
 
 function ensureInitialPaymentFields(){
 if($("initialReceived"))return;
@@ -338,7 +340,8 @@ $("totalPasting").textContent=formatMoney(pasting);
 $("grandTotal").textContent=formatMoney(total);
 
 const received=Number($("initialReceived").value)||0;
-$("initialPending").textContent=formatMoney(Math.max(0,total-received));
+const discount=Number($("initialDiscount")?.value)||0;
+$("initialPending").textContent=formatMoney(Math.max(0,total-received-discount));
 }
 /* =====================================
    BANNER ORDER MODULE
@@ -397,12 +400,25 @@ calculateOrder();
 });
 
 $("initialReceived").addEventListener("input",calculateOrder);
+$("initialDiscount")?.addEventListener("input",calculateOrder);
 
 bannerOrderForm.addEventListener("reset",()=>{
 setTimeout(()=>{
 bannerContainer.innerHTML="";
-const original=document.querySelector(".banner-card");
-if(original)bannerContainer.appendChild(original);
+{
+const fresh=initialBannerTemplate.cloneNode(true);
+fresh.querySelectorAll("input").forEach(input=>{
+if(input.type==="radio")input.checked=input.classList.contains("pastingNo");
+else if(input.type==="number")input.value=input.classList.contains("bannerQty")?"1":input.classList.contains("pastingRate")?"0":"";
+});
+fresh.querySelectorAll("select").forEach(select=>select.selectedIndex=0);
+fresh.querySelector(".pasting-rate-group")?.classList.add("hidden");
+bannerContainer.appendChild(fresh);
+}
+$("orderDate").value=getTodayDate();
+$("initialReceived").value="0";
+$("initialDiscount").value="0";
+$("initialPaymentMode").value="Cash";
 ensureInitialPaymentFields();
 updateBannerNumbers();
 calculateOrder();
@@ -491,9 +507,10 @@ const printingAmount=items.reduce((s,x)=>s+x.printing_amount,0);
 const pastingAmount=items.reduce((s,x)=>s+x.pasting_amount,0);
 const totalAmount=items.reduce((s,x)=>s+x.total_amount,0);
 const received=Number($("initialReceived").value)||0;
+const discount=Number($("initialDiscount").value)||0;
 
-if(received<0||received>totalAmount){
-throw new Error("Received amount cannot exceed the order total.");
+if(received<0||discount<0||received+discount>totalAmount){
+throw new Error("Received amount and discount cannot exceed the order total.");
 }
 
 const customerId=await findOrCreateCustomer(name,mobile);
@@ -510,7 +527,7 @@ printing_amount:printingAmount,
 pasting_amount:pastingAmount,
 total_amount:totalAmount,
 received_amount:received,
-discount_amount:0
+discount_amount:discount
 })
 .select()
 .single();
@@ -525,17 +542,16 @@ const{error:itemError}=await supabaseClient
 
 if(itemError)throw itemError;
 
-if(received>0){
+if(received>0||discount>0){
 const{error:paymentError}=await supabaseClient
 .from("payments")
 .insert({
 order_id:order.id,
 amount_received:received,
-discount_given:0,
+discount_given:discount,
 payment_date:date,
 payment_mode:$("initialPaymentMode").value
 });
-
 if(paymentError)throw paymentError;
 }
 
@@ -603,9 +619,10 @@ $("otherPage").innerHTML=`
 <label>Payment Mode</label>
 <select id="jwPaymentMode">
 <option>Cash</option><option>UPI</option>
-<option>Bank Transfer</option><option>Card</option>
+<option>Bank Transfer</option><option>Card</option><option>Other</option>
 </select>
 </div>
+<div class="field"><label>Discount (₹)</label><input type="number" id="jwDiscount" min="0" step="0.01" value="0"></div>
 <button class="module-primary" type="submit">Save Job Work</button>
 </div>
 </form>
@@ -613,6 +630,7 @@ $("otherPage").innerHTML=`
 
 $("jwAddItem").onclick=addJobWorkItem;
 $("jwReceived").oninput=calculateJobWork;
+$("jwDiscount").oninput=calculateJobWork;
 $("jwItems").addEventListener("input",calculateJobWork);
 
 addJobWorkItem();
@@ -661,7 +679,9 @@ $("jwTotal").textContent=formatMoney(total);
 
 if($("jwReceived")){
 $("jwReceived").max=total;
-$("jwPending")&&($("jwPending").textContent=formatMoney(Math.max(0,total-(Number($("jwReceived").value)||0))));
+const received=Number($("jwReceived").value)||0;
+const discount=Number($("jwDiscount")?.value)||0;
+$("jwPending")&&($("jwPending").textContent=formatMoney(Math.max(0,total-received-discount)));
 }
 return{area,total};
 }
@@ -698,8 +718,9 @@ pasting_amount:0,total_amount:area*rate
 
 const{area,total}=calculateJobWork();
 const received=Number($("jwReceived").value)||0;
+const discount=Number($("jwDiscount").value)||0;
 
-if(received<0||received>total)throw new Error("Invalid received amount.");
+if(received<0||discount<0||received+discount>total)throw new Error("Received amount and discount cannot exceed order total.");
 
 const{data:order,error}=await supabaseClient
 .from("orders")
@@ -713,7 +734,7 @@ printing_amount:total,
 pasting_amount:0,
 total_amount:total,
 received_amount:received,
-discount_amount:0
+discount_amount:discount
 })
 .select().single();
 
@@ -725,13 +746,13 @@ const{error:itemError}=await supabaseClient
 
 if(itemError)throw itemError;
 
-if(received>0){
+if(received>0||discount>0){
 const{error:payError}=await supabaseClient
 .from("payments")
 .insert({
 order_id:order.id,
 amount_received:received,
-discount_given:0,
+discount_given:discount,
 payment_date:$("jwDate").value,
 payment_mode:$("jwPaymentMode").value
 });
@@ -920,7 +941,7 @@ async function editOrder(id){
 try{
 const{data:order,error}=await supabaseClient
 .from("orders")
-.select("*, customers(*), order_items(*)")
+.select("*, customers(*), order_items(*), payments(*)")
 .eq("id",id).single();
 
 if(error)throw error;
@@ -949,12 +970,21 @@ $("orderDetails").innerHTML=`
 <div id="editItemsContainer"></div>
 <button class="module-primary" onclick="addEditOrderItem()">+ Add Item</button>
 <div id="editOrderSummary" class="module-summary"></div>
+<h3>Payment Details</h3>
+<p>Edit existing payments, discounts, dates and payment modes here.</p>
+<div id="editPaymentsContainer"></div>
+<button type="button" class="module-action" onclick="addEditPaymentRow()">+ Add Payment</button>
 <button class="module-primary" id="saveFullOrderBtn" onclick="saveFullOrder('${id}')">Save Complete Order</button>
 <button class="module-action" onclick="loadAllOrders()">Cancel</button>
 </div>`;
 
 (order.order_items||[]).forEach(item=>addEditOrderItem(item));
 if(!(order.order_items||[]).length)addEditOrderItem();
+const paymentRows=(order.payments||[]).slice().sort((a,b)=>String(a.payment_date).localeCompare(String(b.payment_date)));
+if(paymentRows.length)paymentRows.forEach(payment=>addEditPaymentRow(payment));
+else if(Number(order.received_amount||0)>0||Number(order.discount_amount||0)>0){
+addEditPaymentRow({payment_date:order.order_date,amount_received:order.received_amount,discount_given:order.discount_amount,payment_mode:"Cash"});
+}
 
 calculateEditedOrder();
 $("fullOrderEditor").scrollIntoView({behavior:"smooth"});
@@ -1006,6 +1036,21 @@ el.addEventListener("change",calculateEditedOrder);
 });
 
 calculateEditedOrder();
+}
+
+function addEditPaymentRow(payment={}){
+const host=$("editPaymentsContainer");
+if(!host)return;
+const row=document.createElement("div");
+row.className="edit-form-panel edit-payment-row";
+row.dataset.paymentId=payment.id||"";
+row.innerHTML=`<div class="edit-form-grid">
+<div class="field"><label>Payment Date</label><input type="date" class="editPayDate" value="${escapeHTML(payment.payment_date||getTodayDate())}" required></div>
+<div class="field"><label>Amount Received (₹)</label><input type="number" class="editPayAmount" min="0" step="0.01" value="${Number(payment.amount_received||0)}"></div>
+<div class="field"><label>Discount (₹)</label><input type="number" class="editPayDiscount" min="0" step="0.01" value="${Number(payment.discount_given||0)}"></div>
+<div class="field"><label>Payment Mode</label><select class="editPayMode">${["Cash","UPI","Bank Transfer","Card","Other"].map(v=>`<option ${payment.payment_mode===v?"selected":""}>${v}</option>`).join("")}</select></div>
+</div><button type="button" class="module-action danger" onclick="this.closest('.edit-payment-row').remove()">Remove Payment</button>`;
+host.appendChild(row);
 }
 
 function calculateEditedOrder(){
@@ -1099,7 +1144,20 @@ total_amount:printing+pasting
 });
 }
 
-if(!confirm("Save all order changes?\nExisting payments and discounts will be preserved."))return;
+const paymentRows=[...document.querySelectorAll("#editPaymentsContainer .edit-payment-row")];
+const editedPayments=[];
+for(const row of paymentRows){
+const paymentDate=row.querySelector(".editPayDate").value;
+const amount=Number(row.querySelector(".editPayAmount").value)||0;
+const discount=Number(row.querySelector(".editPayDiscount").value)||0;
+if(!paymentDate||amount<0||discount<0||(amount+discount)<=0)return alert("Enter valid payment details or remove the empty payment row.");
+editedPayments.push({id:row.dataset.paymentId||null,payment_date:paymentDate,amount_received:amount,discount_given:discount,payment_mode:row.querySelector(".editPayMode").value});
+}
+const receivedTotal=editedPayments.reduce((sum,p)=>sum+p.amount_received,0);
+const discountTotal=editedPayments.reduce((sum,p)=>sum+p.discount_given,0);
+if(receivedTotal+discountTotal>result.total)return alert("Payments and discounts cannot exceed the updated order total.");
+
+if(!confirm("Save all order and payment changes?"))return;
 
 button.disabled=true;
 button.textContent="Saving...";
@@ -1107,7 +1165,7 @@ button.textContent="Saving...";
 try{
 const{data:current,error:currentError}=await supabaseClient
 .from("orders")
-.select("customer_id, order_items(id)")
+.select("customer_id, order_items(id), payments(id)")
 .eq("id",id).single();
 
 if(currentError)throw currentError;
@@ -1138,7 +1196,9 @@ order_type:type,
 total_area:result.area,
 printing_amount:result.printing,
 pasting_amount:result.pasting,
-total_amount:result.total
+total_amount:result.total,
+received_amount:receivedTotal,
+discount_amount:discountTotal
 })
 .eq("id",id);
 
@@ -1170,7 +1230,21 @@ const{error}=await supabaseClient
 if(error)throw error;
 }
 
-alert("Complete Order Updated Successfully!");
+const existingPaymentIds=paymentRows.map(row=>row.dataset.paymentId).filter(Boolean);
+const removedPaymentIds=(current.payments||[]).map(p=>p.id).filter(pid=>!existingPaymentIds.includes(pid));
+if(removedPaymentIds.length){
+const{error}=await supabaseClient.from("payments").delete().in("id",removedPaymentIds);
+if(error)throw error;
+}
+for(const payment of editedPayments){
+const payload={order_id:id,payment_date:payment.payment_date,amount_received:payment.amount_received,discount_given:payment.discount_given,payment_mode:payment.payment_mode};
+const result=payment.id
+?await supabaseClient.from("payments").update(payload).eq("id",payment.id)
+:await supabaseClient.from("payments").insert(payload);
+if(result.error)throw result.error;
+}
+
+alert("Complete Order and Payment Details Updated Successfully!");
 await loadAllOrders();
 
 }catch(error){
@@ -1232,16 +1306,20 @@ win.document.write(`
 <head>
 <title>KADAM DIGITAL Order</title>
 <style>
-body{font-family:Arial,sans-serif;padding:25px;color:#17243a;}
-h1{text-align:center;margin-bottom:4px;}
+@page{size:A4;margin:14mm}
+body{font-family:Arial,sans-serif;padding:0;color:#17243a;background:#eef2f7;}
+.sheet{max-width:900px;margin:24px auto;background:#fff;padding:34px;border:1px solid #dce3ed;box-shadow:0 8px 28px #17243a18}
+h1{text-align:center;margin-bottom:4px;letter-spacing:1px}
 .center{text-align:center;}
 table{width:100%;border-collapse:collapse;margin-top:20px;}
 th,td{border:1px solid #ccc;padding:9px;text-align:left;}
 th{background:#f0f3f8;}
-.totals{text-align:right;line-height:2;margin-top:20px;}
+.totals{text-align:right;line-height:2;margin-top:20px;padding:16px;background:#f7f9fc;border-radius:8px}
+@media print{body{background:#fff}.sheet{max-width:none;margin:0;padding:0;border:0;box-shadow:none}}
 </style>
 </head>
 <body>
+<div class="sheet">
 <h1>KADAM DIGITAL</h1>
 <p class="center">Order Details</p>
 <hr>
@@ -1264,6 +1342,7 @@ Grand Total: ${formatMoney(order.total_amount)}<br>
 Received: ${formatMoney(order.received_amount)}<br>
 Discount: ${formatMoney(order.discount_amount)}<br>
 Pending: ${formatMoney(pendingOf(order))}
+</div>
 </div>
 <script>
 window.onload=()=>window.print();
