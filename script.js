@@ -426,8 +426,11 @@ calculateOrder();
 });
 
 async function findOrCreateCustomer(name,mobile){
-const cleanMobile=mobile.trim();
+const cleanMobile=(mobile||"").trim();
 
+/* Mobile is optional. Blank mobile customers are saved without a mobile
+   number and are not matched against other blank-mobile customers. */
+if(cleanMobile){
 const{data:existing,error:findError}=await supabaseClient
 .from("customers")
 .select("*")
@@ -446,10 +449,11 @@ if(error)throw error;
 }
 return existing.id;
 }
+}
 
 const{data,error}=await supabaseClient
 .from("customers")
-.insert({name,mobile:cleanMobile})
+.insert({name,mobile:cleanMobile||null})
 .select("id")
 .single();
 
@@ -472,7 +476,7 @@ const mobile=$("customerMobile").value.trim();
 const date=$("orderDate").value;
 const fileName=$("fileName").value.trim();
 
-if(!name||!mobile||!date)throw new Error("Customer details are required.");
+if(!name||!date)throw new Error("Customer name and order date are required.");
 
 const cards=[...bannerContainer.querySelectorAll("[data-banner]")];
 if(!cards.length)throw new Error("Add at least one banner.");
@@ -589,7 +593,7 @@ $("otherPage").innerHTML=`
 </div>
 <div class="field">
 <label>Mobile Number</label>
-<input id="jwCustomerMobile" required>
+<input id="jwCustomerMobile" type="tel" placeholder="Optional">
 </div>
 <div class="field">
 <label>Order Date</label>
@@ -955,7 +959,7 @@ $("orderDetails").innerHTML=`
 
 <div class="module-form">
 <div class="field"><label>Customer Name*</label><input id="editCustomerName" value="${escapeHTML(c.name)}"></div>
-<div class="field"><label>Mobile*</label><input id="editCustomerMobile" value="${escapeHTML(c.mobile)}"></div>
+<div class="field"><label>Mobile Number (Optional)</label><input id="editCustomerMobile" value="${escapeHTML(c.mobile)}"></div>
 <div class="field"><label>Order Date*</label><input type="date" id="editOrderDate" value="${escapeHTML(order.order_date)}"></div>
 <div class="field"><label>File Name</label><input id="editFileName" value="${escapeHTML(order.file_name||"")}"></div>
 <div class="field"><label>Order Type</label>
@@ -1103,7 +1107,7 @@ const date=$("editOrderDate").value;
 const fileName=$("editFileName").value.trim();
 const type=$("editOrderType").value;
 
-if(!name||!mobile||!date)return alert("Fill customer name, mobile and date.");
+if(!name||!date)return alert("Fill customer name and date.");
 
 const result=calculateEditedOrder();
 if(!result.rows.length)return alert("Add at least one item.");
@@ -1170,6 +1174,7 @@ const{data:current,error:currentError}=await supabaseClient
 
 if(currentError)throw currentError;
 
+if(mobile){
 const{data:duplicate,error:dupError}=await supabaseClient
 .from("customers")
 .select("id")
@@ -1179,10 +1184,11 @@ const{data:duplicate,error:dupError}=await supabaseClient
 
 if(dupError)throw dupError;
 if(duplicate.length)throw new Error("Mobile number belongs to another customer.");
+}
 
 const{error:customerError}=await supabaseClient
 .from("customers")
-.update({name,mobile})
+.update({name,mobile:mobile||null})
 .eq("id",current.customer_id);
 
 if(customerError)throw customerError;
@@ -1345,7 +1351,7 @@ Pending: ${formatMoney(pendingOf(order))}
 </div>
 </div>
 <script>
-window.onload=()=>window.print();
+window.onload=()=>setTimeout(()=>{window.focus();window.print();},350);
 <\/script>
 </body>
 </html>
@@ -2203,7 +2209,7 @@ th{background:#eef2f7}
 </style></head><body>
 <h2>KADAM DIGITAL</h2>
 ${content.innerHTML}
-<script>window.onload=()=>window.print();<\/script>
+<script>window.onload=()=>setTimeout(()=>{window.focus();window.print();},350);<\/script>
 </body></html>`);
 
     win.document.close();

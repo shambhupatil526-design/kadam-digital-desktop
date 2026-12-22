@@ -1,5 +1,4 @@
 const { app, BrowserWindow } = require("electron");
-
 const path = require("path");
 
 function createWindow() {
@@ -14,6 +13,15 @@ function createWindow() {
             nodeIntegration: false,
             contextIsolation: true
         }
+    });
+
+    // The app's Order and Report print functions use window.open('', '_blank').
+    // Allow only the blank popup used for the print document; block other popups.
+    win.webContents.setWindowOpenHandler(({ url }) => {
+        if (url === "about:blank") {
+            return { action: "allow" };
+        }
+        return { action: "deny" };
     });
 
     win.loadFile(path.join(__dirname, "index.html"));
