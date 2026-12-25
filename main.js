@@ -15,11 +15,20 @@ function createWindow() {
         }
     });
 
-    // The app's Order and Report print functions use window.open('', '_blank').
-    // Allow only the blank popup used for the print document; block other popups.
+    // Open only the app's blank print-preview popup in a visible, resizable window.
     win.webContents.setWindowOpenHandler(({ url }) => {
         if (url === "about:blank") {
-            return { action: "allow" };
+            return {
+                action: "allow",
+                overrideBrowserWindowOptions: {
+                    width: 1100,
+                    height: 850,
+                    minWidth: 800,
+                    minHeight: 600,
+                    title: "KADAM DIGITAL - Print Preview",
+                    autoHideMenuBar: true
+                }
+            };
         }
         return { action: "deny" };
     });

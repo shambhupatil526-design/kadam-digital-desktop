@@ -224,6 +224,9 @@ $("dashboard").classList.remove("hidden");
 await loadDashboard();
 }else if(page==="banner"){
 $("banner").classList.remove("hidden");
+await loadBannerPresets();
+ensureBannerPresetManager();
+refreshBannerPresetDropdowns();
 calculateOrder();
 }else{
 $("otherPage").classList.remove("hidden");
@@ -248,7 +251,96 @@ if(currentPage===page)showError(error);
 const bannerContainer=$("bannerContainer");
 const bannerOrderForm=$("bannerOrderForm");
 const initialBannerTemplate=bannerContainer.querySelector("[data-banner]").cloneNode(true);
+let bannerPresets=[];
+let expenseCategories=["Material","Printing","Electricity","Rent","Salary","Transport","Maintenance","Other"];
 $("orderDate").value=getTodayDate();
+
+async function loadBannerPresets(){
+    const {data,error}=await supabaseClient.from("banner_size_presets")
+        .select("id,name,width,height,printing_rate").order("width",{ascending:false}).order("height",{ascending:false});
+    if(error){
+        console.error("Banner preset table is not ready. Run SUPABASE-SETUP.sql.",error);
+        bannerPresets=[];
+        return;
+    }
+    bannerPresets=data||[];
+}
+
+function ensureBannerPresetUI(card){
+    let select=card.querySelector(".bannerPresetSelect");
+    if(!select){
+        const field=document.createElement("div");
+        field.className="form-group banner-preset-group";
+        field.innerHTML='<label>Size Preset (Optional)</label><select class="bannerPresetSelect"><option value="">Select Size Preset</option></select>';
+        const grid=card.querySelector(".form-grid");
+        const widthField=card.querySelector(".bannerWidth")?.closest(".form-group");
+        if(grid&&widthField)grid.insertBefore(field,widthField);
+        else if(grid)grid.prepend(field);
+        select=field.querySelector("select");
+    }
+    const currentValue=select.value;
+    select.innerHTML='<option value="">Select Size Preset</option>'+bannerPresets.map(p=>`<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)} (${formatNumber(p.width)} × ${formatNumber(p.height)} ft)</option>`).join("");
+    if(bannerPresets.some(p=>p.id===currentValue))select.value=currentValue;
+    if(select.dataset.bound!=="1"){
+        select.addEventListener("change",()=>{
+            const preset=bannerPresets.find(p=>p.id===select.value);
+            if(!preset)return;
+            card.querySelector(".bannerWidth").value=preset.width;
+            card.querySelector(".bannerHeight").value=preset.height;
+            card.querySelector(".printingRate").value=preset.printing_rate;
+            calculateOrder();
+        });
+        select.dataset.bound="1";
+    }
+}
+
+function refreshBannerPresetDropdowns(){
+    bannerContainer.querySelectorAll("[data-banner]").forEach(ensureBannerPresetUI);
+}
+
+async function manageBannerPresets(){
+    const choice=prompt("Banner Size Presets\n1 = Add New\n2 = Edit Existing\n3 = Delete Existing\nEnter 1, 2 or 3:");
+    if(choice===null)return;
+    if(choice==="1"){
+        const name=prompt("Preset name (e.g. 10 x 8):"); if(!name||!name.trim())return;
+        if(bannerPresets.some(p=>p.name.toLowerCase()===name.trim().toLowerCase()))return alert("A preset with this name already exists.");
+        const width=Number(prompt("Width in feet:")); if(!Number.isFinite(width)||width<=0)return alert("Invalid width.");
+        const height=Number(prompt("Height in feet:")); if(!Number.isFinite(height)||height<=0)return alert("Invalid height.");
+        const rate=Number(prompt("Printing rate per Sq.Ft (₹):")); if(!Number.isFinite(rate)||rate<0)return alert("Invalid rate.");
+        const {error}=await supabaseClient.from("banner_size_presets").insert({name:name.trim(),width,height,printing_rate:rate});
+        if(error)return showError(error);
+    }else if(choice==="2"||choice==="3"){
+        if(!bannerPresets.length)return alert("No presets available.");
+        const listing=bannerPresets.map((p,i)=>`${i+1}. ${p.name} — ${p.width} × ${p.height} ft — ₹${p.printing_rate}/sq.ft`).join("\n");
+        const index=Number(prompt("Enter preset number:\n"+listing));
+        const preset=bannerPresets[index-1]; if(!preset)return;
+        if(choice==="3"){
+            if(!confirm(`Delete preset '${preset.name}'?`))return;
+            const {error}=await supabaseClient.from("banner_size_presets").delete().eq("id",preset.id);
+            if(error)return showError(error);
+        }else{
+            const name=prompt("Preset name:",preset.name); if(!name||!name.trim())return;
+            const width=Number(prompt("Width in feet:",preset.width)); if(!Number.isFinite(width)||width<=0)return alert("Invalid width.");
+            const height=Number(prompt("Height in feet:",preset.height)); if(!Number.isFinite(height)||height<=0)return alert("Invalid height.");
+            const rate=Number(prompt("Printing rate per Sq.Ft (₹):",preset.printing_rate)); if(!Number.isFinite(rate)||rate<0)return alert("Invalid rate.");
+            const {error}=await supabaseClient.from("banner_size_presets").update({name:name.trim(),width,height,printing_rate:rate}).eq("id",preset.id);
+            if(error)return showError(error);
+        }
+    }else return;
+    await loadBannerPresets();
+    refreshBannerPresetDropdowns();
+    calculateOrder();
+}
+
+function ensureBannerPresetManager(){
+    if($("bannerPresetManager"))return;
+    const bar=document.createElement("div");
+    bar.id="bannerPresetManager";
+    bar.className="module-toolbar";
+    bar.innerHTML='<button type="button" class="module-action" id="manageBannerPresetsBtn">Manage Size / Rate Presets</button><span class="module-note">Select a preset in a banner row to fill its size and rate. You can still change the order values.</span>';
+    bannerContainer.parentElement.insertBefore(bar,bannerContainer);
+    $("manageBannerPresetsBtn").addEventListener("click",manageBannerPresets);
+}
 
 function ensureInitialPaymentFields(){
 if($("initialReceived"))return;
@@ -288,6 +380,7 @@ else bannerOrderForm.appendChild(panel);
 }
 
 ensureInitialPaymentFields();
+ensureBannerPresetUI(initialBannerTemplate);
 
 function updateBannerNumbers(){
 const cards=bannerContainer.querySelectorAll("[data-banner]");
@@ -350,6 +443,7 @@ $("initialPending").textContent=formatMoney(Math.max(0,total-received-discount))
 function addBanner(){
 const first=bannerContainer.querySelector("[data-banner]");
 const card=first.cloneNode(true);
+card.querySelector(".bannerPresetSelect")?.closest(".banner-preset-group")?.remove();
 
 card.querySelectorAll("input").forEach(input=>{
 if(input.type==="radio"){
@@ -380,6 +474,7 @@ calculateOrder();
 
 card.appendChild(remove);
 bannerContainer.appendChild(card);
+ensureBannerPresetUI(card);
 updateBannerNumbers();
 calculateOrder();
 }
@@ -414,6 +509,7 @@ else if(input.type==="number")input.value=input.classList.contains("bannerQty")?
 fresh.querySelectorAll("select").forEach(select=>select.selectedIndex=0);
 fresh.querySelector(".pasting-rate-group")?.classList.add("hidden");
 bannerContainer.appendChild(fresh);
+ensureBannerPresetUI(fresh);
 }
 $("orderDate").value=getTodayDate();
 $("initialReceived").value="0";
@@ -797,6 +893,11 @@ $("otherPage").innerHTML=`
 <option value="banner">Banner</option>
 <option value="jobwork">Job Work</option>
 </select>
+<select id="orderPaymentFilter">
+<option value="all">All Payments</option>
+<option value="pending">Pending Amount</option>
+<option value="received">Received Amount</option>
+</select>
 <input type="date" id="orderFrom">
 <input type="date" id="orderTo">
 <button class="module-primary" id="orderSearchBtn">Search</button>
@@ -810,6 +911,7 @@ $("orderSearchBtn").onclick=renderOrders;
 
 $("orderSearch").addEventListener("input",renderOrders);
 $("orderTypeFilter").onchange=renderOrders;
+$("orderPaymentFilter").onchange=renderOrders;
 $("orderFrom").onchange=renderOrders;
 $("orderTo").onchange=renderOrders;
 
@@ -827,6 +929,7 @@ renderOrders();
 function renderOrders(){
 const search=($("orderSearch")?.value||"").toLowerCase();
 const type=$("orderTypeFilter")?.value||"";
+const paymentStatus=$("orderPaymentFilter")?.value||"all";
 const from=$("orderFrom")?.value||"";
 const to=$("orderTo")?.value||"";
 
@@ -838,6 +941,7 @@ customer.name,customer.mobile,orderLabel(order),order.order_code,order.id
 
 return(!search||text.includes(search))&&
 (!type||order.order_type===type)&&
+(paymentStatus==="all"||(paymentStatus==="pending"&&pendingOf(order)>0.009)||(paymentStatus==="received"&&pendingOf(order)<=0.009))&&
 (!from||order.order_date>=from)&&
 (!to||order.order_date<=to);
 });
@@ -1313,7 +1417,10 @@ win.document.write(`
 <title>KADAM DIGITAL Order</title>
 <style>
 @page{size:A4;margin:14mm}
-body{font-family:Arial,sans-serif;padding:0;color:#17243a;background:#eef2f7;}
+body{font-family:Arial,sans-serif;padding:72px 0 24px;color:#17243a;background:#eef2f7;}
+.preview-toolbar{position:fixed;z-index:10;top:0;left:0;right:0;display:flex;justify-content:flex-end;gap:10px;padding:14px 22px;background:#17243a;color:#fff;box-shadow:0 2px 10px #0002}
+.preview-toolbar button{border:0;border-radius:6px;padding:10px 18px;font-weight:700;cursor:pointer;background:#fff;color:#17243a}
+.preview-toolbar button.primary{background:#3977d5;color:#fff}
 .sheet{max-width:900px;margin:24px auto;background:#fff;padding:34px;border:1px solid #dce3ed;box-shadow:0 8px 28px #17243a18}
 h1{text-align:center;margin-bottom:4px;letter-spacing:1px}
 .center{text-align:center;}
@@ -1321,10 +1428,11 @@ table{width:100%;border-collapse:collapse;margin-top:20px;}
 th,td{border:1px solid #ccc;padding:9px;text-align:left;}
 th{background:#f0f3f8;}
 .totals{text-align:right;line-height:2;margin-top:20px;padding:16px;background:#f7f9fc;border-radius:8px}
-@media print{body{background:#fff}.sheet{max-width:none;margin:0;padding:0;border:0;box-shadow:none}}
+@media print{body{padding:0;background:#fff}.preview-toolbar{display:none!important}.sheet{max-width:none;margin:0;padding:0;border:0;box-shadow:none}}
 </style>
 </head>
 <body>
+<div class="preview-toolbar"><button onclick="window.close()">Close</button><button class="primary" onclick="window.focus();window.print()">Print</button></div>
 <div class="sheet">
 <h1>KADAM DIGITAL</h1>
 <p class="center">Order Details</p>
@@ -1351,7 +1459,7 @@ Pending: ${formatMoney(pendingOf(order))}
 </div>
 </div>
 <script>
-window.onload=()=>setTimeout(()=>{window.focus();window.print();},350);
+window.onload=()=>window.focus();
 <\/script>
 </body>
 </html>
@@ -1653,7 +1761,42 @@ async function deletePayment(id) {
 
 let expensesCache = [];
 
+async function loadExpenseCategories(){
+    const {data,error}=await supabaseClient.from("expense_categories").select("id,name").order("name");
+    if(error){
+        console.error("Expense category table is not ready. Run SUPABASE-SETUP.sql.",error);
+        return;
+    }
+    expenseCategories=[...new Set((data||[]).map(x=>x.name).filter(Boolean))];
+}
+
+async function addExpenseCategory(){
+    const name=prompt("Enter new expense category name:");
+    if(!name||!name.trim()){
+        if($("expenseCategory"))$("expenseCategory").value="";
+        return;
+    }
+    const clean=name.trim();
+    if(expenseCategories.some(x=>x.toLowerCase()===clean.toLowerCase())){
+        if($("expenseCategory"))$("expenseCategory").value="";
+        return alert("This category already exists.");
+    }
+    const {error}=await supabaseClient.from("expense_categories").insert({name:clean});
+    if(error)return showError(error);
+    await loadExpenseCategories();
+    populateExpenseCategorySelects(clean);
+}
+
+function populateExpenseCategorySelects(selected=""){
+    const options='<option value="">Select Category</option>'+expenseCategories.map(c=>`<option value="${escapeHTML(c)}" ${c===selected?"selected":""}>${escapeHTML(c)}</option>`).join("")+'<option value="__add_new__">+ Add New Category</option>';
+    const main=$("expenseCategory");
+    if(main){main.innerHTML=options;main.value=selected;}
+    const edit=$("eeCategory");
+    if(edit){edit.innerHTML=expenseCategories.map(c=>`<option value="${escapeHTML(c)}" ${c===selected?"selected":""}>${escapeHTML(c)}</option>`).join("");edit.value=selected;}
+}
+
 async function loadExpenses() {
+    await loadExpenseCategories();
     $("otherPage").innerHTML = `
 <p class="blue-text">EXPENSE MANAGEMENT</p>
 <h1>Expenses</h1>
@@ -1662,10 +1805,6 @@ async function loadExpenses() {
 <div class="field"><label>Category*</label>
 <select id="expenseCategory" required>
 <option value="">Select Category</option>
-<option>Material</option><option>Printing</option>
-<option>Electricity</option><option>Rent</option>
-<option>Salary</option><option>Transport</option>
-<option>Maintenance</option><option>Other</option>
 </select></div>
 
 <div class="field"><label>Description</label><input id="expenseDescription"></div>
@@ -1694,6 +1833,10 @@ async function loadExpenses() {
 <div id="expensesTable" class="module-table-wrap"></div>`;
 
     $("expenseForm").addEventListener("submit", saveExpense);
+    populateExpenseCategorySelects();
+    $("expenseCategory").addEventListener("change",()=>{
+        if($("expenseCategory").value==="__add_new__")addExpenseCategory();
+    });
     $("expenseMonth").addEventListener("change", renderExpenses);
     $("expenseSearch").addEventListener("input", renderExpenses);
 
@@ -1790,9 +1933,9 @@ ${rows.map(x => `
 
 async function editExpense(id) {
     const x=expensesCache.find(e=>e.id===id);if(!x)return;const host=$("expenseEditPanel");if(!host)return;
-    const cats=["Material","Printing","Electricity","Rent","Salary","Transport","Maintenance","Other"];
+    const cats=[...new Set([...expenseCategories,x.category].filter(Boolean))];
     host.innerHTML=`<div class="edit-form-panel"><h3>Edit Expense</h3><form id="editExpenseForm"><div class="edit-form-grid">
-    <div class="field"><label>Category*</label><select id="eeCategory" required>${cats.map(v=>`<option ${x.category===v?"selected":""}>${v}</option>`).join("")}</select></div>
+    <div class="field"><label>Category*</label><select id="eeCategory" required>${cats.map(v=>`<option value="${escapeHTML(v)}" ${x.category===v?"selected":""}>${escapeHTML(v)}</option>`).join("")}</select></div>
     <div class="field"><label>Description</label><input id="eeDescription" value="${escapeHTML(x.description||"")}"></div>
     <div class="field"><label>Amount (₹)*</label><input type="number" id="eeAmount" min="0.01" step="0.01" value="${Number(x.amount||0)}" required></div>
     <div class="field"><label>Date*</label><input type="date" id="eeDate" value="${escapeHTML(x.expense_date)}" required></div>
@@ -2198,7 +2341,11 @@ function printReport() {
     win.document.write(`
 <html><head><title>KADAM DIGITAL Report</title>
 <style>
-body{font-family:Arial;padding:25px;color:#17243a}
+body{font-family:Arial;padding:72px 24px 25px;color:#17243a;background:#eef2f7}
+.preview-toolbar{position:fixed;z-index:10;top:0;left:0;right:0;display:flex;justify-content:flex-end;gap:10px;padding:14px 22px;background:#17243a}
+.preview-toolbar button{border:0;border-radius:6px;padding:10px 18px;font-weight:700;cursor:pointer;background:#fff;color:#17243a}
+.preview-toolbar button.primary{background:#3977d5;color:#fff}
+.preview-sheet{max-width:1100px;margin:20px auto;background:#fff;padding:25px;box-shadow:0 8px 28px #17243a18}
 h2{text-align:center}
 table{width:100%;border-collapse:collapse;margin:15px 0}
 th,td{border:1px solid #ccc;padding:8px;text-align:left}
@@ -2206,10 +2353,12 @@ th{background:#eef2f7}
 .module-summary{display:flex;flex-wrap:wrap;gap:15px}
 .module-summary div{border:1px solid #ccc;padding:12px}
 .module-summary span,.module-summary strong{display:block}
+@media print{body{padding:0;background:#fff}.preview-toolbar{display:none!important}.preview-sheet{max-width:none;margin:0;padding:0;box-shadow:none}}
 </style></head><body>
-<h2>KADAM DIGITAL</h2>
-${content.innerHTML}
-<script>window.onload=()=>setTimeout(()=>{window.focus();window.print();},350);<\/script>
+<div class="preview-toolbar"><button onclick="window.close()">Close</button><button class="primary" onclick="window.focus();window.print()">Print</button></div>
+<div class="preview-sheet"><h2>KADAM DIGITAL</h2>
+${content.innerHTML}</div>
+<script>window.onload=()=>window.focus();<\/script>
 </body></html>`);
 
     win.document.close();
